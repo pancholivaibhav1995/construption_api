@@ -51,6 +51,9 @@ namespace Construction.Core.Concrete
 
         public async Task<OrganisationResponseModel> CreateOrganisationAsync(OrganisationRequestModel request)
         {
+            // Normalize email for checks/saving
+            var normalizedEmail = request.Email?.Trim().ToLowerInvariant();
+
             // Validate Organisation Name
             var orgExists = await _repository.ExistByNameAsync(request.OrganisationName);
             if (orgExists)
@@ -60,14 +63,15 @@ namespace Construction.Core.Concrete
                     Success = false
                 };
 
-            // Validate Email
-            var emailExists = await _userRepository.ExistsByEmailAsync(request.Email);
+            // Validate Email (normalized)
+            var emailExists = await _userRepository.ExistsByEmailAsync(normalizedEmail);
             if (emailExists)
                 return new OrganisationResponseModel
                 {
                     ErrorMessage = "Email address already exists.",
                     Success = false
                 };
+
             var transaction = await _transactionService.BeginAsync();
             try
             {
@@ -98,6 +102,8 @@ namespace Construction.Core.Concrete
                 user.OrganisationId = organisation.OrganisationId;
                 user.CreatedDate = DateTime.UtcNow;
                 user.Isactive = true;
+                // set normalized email
+                user.Email = normalizedEmail;
 
                 await _userRepository.AddAsync(user);
 
@@ -173,6 +179,7 @@ namespace Construction.Core.Concrete
                     // ignore seeding errors but continue (organisation created)
                 }
 
+                // Commit organisation/role/user/userrole
                 await _repository.CommitAsync();
                 await transaction.CommitAsync();
 
@@ -180,6 +187,17 @@ namespace Construction.Core.Concrete
                 {
                     Success = true,
                     ErrorMessage = null
+                };
+            }
+            catch (DbUpdateException dbEx)
+            {
+                // Handle unique constraint violation for email
+                await _transactionService.RollbackAsync(transaction);
+
+                return new OrganisationResponseModel
+                {
+                    ErrorMessage = "Email address already exists.",
+                    Success = false
                 };
             }
             catch (Exception ex)
@@ -192,7 +210,5 @@ namespace Construction.Core.Concrete
                 };
             }
         }
-
     }
-
 }

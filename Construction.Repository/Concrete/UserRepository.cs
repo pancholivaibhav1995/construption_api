@@ -21,7 +21,10 @@ namespace Construction.Repository.Concrete
 
         public async Task<bool> ExistsByEmailAsync(string email)
         {
-            return await _constructiondbContext.Users.AnyAsync(u => u.Email == email);
+            if (string.IsNullOrWhiteSpace(email)) return false;
+            var normalized = email.Trim().ToLowerInvariant();
+            return await _constructiondbContext.Users
+                .AnyAsync(u => u.Email != null && u.Email.ToLower() == normalized);
         }
         public async Task<List<UserWithRoleResponseModel>> GetUserWithRolesByIdAsync(Guid organisationId)
         {
